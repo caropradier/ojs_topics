@@ -144,22 +144,6 @@ write_parquet(doc_topic,"job_outputs/merged_model_0.99/document_topics_first_man
 write_parquet(coordinates,"job_outputs/merged_model_0.99/coordinates_tsne_first_manual_clean.parquet")
 write_csv(topic_info,"job_outputs/merged_model_0.99/topic_info_first_manual_clean.csv")
 
-#####verify labels with updated model#####
-
-old_topic_info<-  read_csv("job_outputs/merged_model_0.99/topic_info_first_manual_clean.csv") %>% janitor::clean_names()
-topic_info <-  read_csv("job_outputs/merged_model_0.99/labeled_topic_info_v2.csv") %>% janitor::clean_names()
-
-topic_info <- topic_info %>% 
-  mutate(label_update = ifelse(is.na(label_update),label,label_update))
-
-write_csv(topic_info,"job_outputs/merged_model_0.99/labeled_topic_info_v2.csv")
-
-reps <- topic_info %>% group_by(label_update) %>% filter(n()>1)
-
-topic_info <- topic_info %>% 
-  mutate(label_update = ifelse(topic %in% reps$topic, label,label_update))
-
-reps <- topic_info %>% group_by(label_update) %>% filter(n()>1)
 
 #####verify unique labels with updated model#####
 
