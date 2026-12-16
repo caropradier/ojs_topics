@@ -13,141 +13,15 @@ library(viridis)
 library(ggridges)
 source("code/utils.R")
 
+min_text_size <- 15
+
 ###load######
 
-outlier_topics <- c(-1,391,1025,2412,1329,866,246,1229,462,508,604,
-                    305,552,803,865,1025,1098,1169,1229,1343,1447,
-                    1487,1534,1582,1880,2179,2384,2720,103,283,
-                    353,817,1695,1835,2283,130,788,528,340,1322,831,
-                    711,1020,947,2607,432,1135,150,296,483,1188,1353,
-                    280,1021,94,198,456,688,696,822,955,1285,1633,1806,1884,2096,2327,
-                    129,1019,779,1128,1364,661,2109,137,
-                    449,1390,1683,258,295,1242,1452,651,680,
-                    1043,747,952,1535,507,350,1567,657,845,1986,
-                    2059,2592,65,2524,1933,2745,1262,1632,1525,1476,
-                    1911,2204,800,1038,1436,1577,873,
-                    562,601,1057,279,2332,1231,1713,2670,597,706,639)
+#see 9_aux_manual_verifications for the manual cleaning of the topic assignment
 
-# example_outliers <- read_csv("job_outputs/merged_model_0.99/unique_labeled_topic_info.csv")%>% janitor::clean_names()%>% 
-#   filter(topic %in%outlier_topics)
-# v <- doc_topic %>% filter(Topic == 462)
-
-topic_info_u <- read_csv("job_outputs/merged_model_0.99/unique_labeled_topic_info.csv") %>% janitor::clean_names()  %>% 
-  filter(!topic %in%outlier_topics)
-topic_info_t <- read_csv("job_outputs/merged_model_0.99/labeled_topic_info.csv") %>% janitor::clean_names()  %>% 
-  filter(!topic %in%outlier_topics)
-
-topic_info_u <- topic_info_u %>% 
-  filter(!grepl("General topic", label, ignore.case = TRUE))
-
-topic_info <- topic_info_t %>% 
-  filter(!topic %in% topic_info_u$topic) %>% 
-  bind_rows(topic_info_u)
-
-reps <- topic_info %>%
-  group_by(label) %>% 
-  filter(n() > 1) %>% 
-  ungroup() %>% 
-  arrange(label) %>% 
-  filter(!topic %in%c(837,686))
-
-#I think they should just be merged, they are truly similar
-eqs <- reps %>% 
-  group_by(label) %>% 
-  mutate(first = min(topic)) %>% 
-  ungroup() %>% 
-  select(topic,first)
-
-#eqs with different name
-eqs2 <- data.frame(
-  "topic" = c(320,373,611,1743 #medieval literature
-              ,504,566 #medieval society
-              ,877,1063 #credit
-              ,881,896,939,1035,665#loan
-              ,837,974,1031,1062,686#price index
-              ,982,1051,914#cafe
-              ,672,858,878,953,958#external resolutions
-              ,1888,1440#supreme court
-              ,304,388#iot sensor
-              ,1783,1913,1921,1983#health care
-  ),
-  "first" = c(320,320,320,320
-              ,504,504
-              ,877,877
-              ,665,665,665,665,665
-              ,686,686,686,686,686
-              ,914,914,914
-              ,672,672,672,672,672
-              ,1440,1440
-              ,304,304
-              ,1783,1783,1783,1783
-              
-  )
-)
-
-eqs <- bind_rows(eqs,
-                 eqs2)
-
-
-
-agg_info <- reps %>% 
-  group_by(label) %>% 
-  mutate(first = min(topic)) %>% 
-  ungroup() %>% 
-  mutate(topic = first) %>% 
-  group_by(topic) %>% 
-  mutate(count = sum(count)) %>% 
-  distinct(topic, .keep_all = T) %>% 
-  select(-first)
-
-agg_info2 <- topic_info %>% 
-  filter(topic%in%eqs2$topic) %>% 
-  left_join(eqs2,by = "topic") %>% 
-  mutate(topic = first) %>% 
-  group_by(topic) %>% 
-  mutate(count = sum(count)) %>% 
-  distinct(topic, .keep_all = T) %>% 
-  select(-first)
-
-
-
-topic_info <- topic_info %>% 
-  filter(!topic %in% eqs$topic) %>% 
-  bind_rows(agg_info,agg_info2)
-
-topic_info <- topic_info %>% 
-  mutate(label = ifelse(topic == 1783, "Healthcare",label))
-
-rm(topic_info_t, topic_info_u,reps)
-
-
-coordinates <- read_csv("job_outputs/merged_model_0.99/topic_coordinates_tsne.csv")
-coordinates$topic <- seq.int(nrow(coordinates)) -2
-coordinates <- coordinates %>%  filter(!topic %in%outlier_topics)
-
-#averge for the merged topics
-avgs <- coordinates %>% 
-  left_join(eqs, by = "topic") %>% 
-  filter(!is.na(first)) %>% 
-  group_by(first) %>% 
-  summarise(x = mean(x), y = mean(y)) %>% 
-  ungroup() %>% 
-  rename("topic" = "first")
-
-coordinates <- coordinates %>% 
-  filter(!topic %in% eqs$topic) %>% 
-  bind_rows(avgs)
-
-rm(avgs)
-
-##load
-doc_topic <-  read_parquet("job_outputs/merged_model_0.99/complete_merged_document_topics.parquet")
-
-doc_topic <- doc_topic %>% 
-  filter(!Topic %in%outlier_topics)%>% 
-  left_join(eqs, by = c("Topic"="topic")) %>% 
-  mutate(Topic = ifelse(is.na(first), Topic, first)) %>% 
-  select(-first)
+doc_topic <- read_parquet("job_outputs/merged_model_0.99/document_topics_first_manual_clean.parquet")
+coordinates <- read_parquet("job_outputs/merged_model_0.99/coordinates_tsne_first_manual_clean.parquet")
+topic_info <- read_csv("job_outputs/merged_model_0.99/labeled_topic_info_v3_correction.csv")
 
 #####filter out journals with insufficient publications#####
 
@@ -252,6 +126,7 @@ n_journals_time <- desc_journal_data %>%
   ggplot(aes(x = publication_year, y = n))+
   geom_line()+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   labs(x = "Publication year",
        y = "n Journals"
        ,title = "A"
@@ -273,6 +148,7 @@ evol_size <- evol_median_mean%>%
   geom_point()+
   geom_smooth(size = .2)+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   theme(legend.position = c(.8,.5))+
   scale_color_brewer(palette = "Accent")+
   scale_fill_brewer(palette = "Accent")+
@@ -321,6 +197,7 @@ boxplot_discipline <- dom_dist %>%
   theme_minimal()+
   coord_flip()+
   theme(legend.position = "none")+
+  theme(text = element_text(size = min_text_size))+
   scale_y_continuous(labels = function(x) paste0(round(exp(x),1)))+
   labs(color = "", fill="",
        x = "Domain",
@@ -367,6 +244,7 @@ country_freq_plot <- country_freq%>%
   ),
   size =3)+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   coord_flip() +
   labs(y = "n Journals",x = "Country"
        ,title = "D"
@@ -392,6 +270,7 @@ country_boxplot <- n_country %>%
   ggplot(aes(x = log(n), y = country_consolidated))+
   geom_boxplot(fill = "#FFD700",alpha = .7)+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   scale_x_continuous(labels = function(x) paste0(round(exp(x),1)))+
   labs(color = "", fill="",
        y = "Country",
@@ -400,12 +279,16 @@ country_boxplot <- n_country %>%
   )
 
 
+
 bottom <- country_freq_plot + country_boxplot
 
 top/bottom 
 
 ggsave("results/first_submission/fig1.png",bg = "white", 
        width = 12, height = 8)
+
+ggsave("results/first_submission/Figure1.tiff",bg="white", 
+       width = 12, height = 8,dpi = 800)
 
 #######discipline and language composition#####
 
@@ -443,6 +326,7 @@ ojs_field <-desc_data %>%
   mutate(p_ojs = n/sum(n))
 
 
+
 compare_field <- oa_field %>% 
   left_join(ojs_field, by =c("field" = "finalField")) %>% 
   mutate(diff =log(p_ojs/p_oa)) %>% 
@@ -452,7 +336,7 @@ compare_field <- oa_field %>%
              size = p_ojs))+
   geom_point(alpha = .5)+
   geom_text_repel(aes(label = str_wrap(field,20)),
-                  size = 3,
+                  size = 4,
                   fontface = 'bold',
                   max.overlaps = 30,
                   seed = 1234)+
@@ -460,6 +344,7 @@ compare_field <- oa_field %>%
   scale_x_continuous(labels = function(x) paste0(round(exp(x)*100,1),"%"))+
   scale_size_continuous(range = c(1,8))+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   theme(legend.position = "top")+
   theme(legend.key.width = unit(1, "cm"))+
   scale_color_gradient2(
@@ -531,6 +416,7 @@ lang_plot <- oa_language %>%
   scale_y_continuous(labels = function(x) paste0(x*100,"%"))+
   scale_x_discrete(labels = function(x) str_wrap(x,25))+
   theme_minimal()+
+  theme(text = element_text(size = min_text_size))+
   scale_fill_manual(values = c("#E78300","#68B699"))+
   theme(legend.position = "top")+
   theme(panel.grid.minor = element_blank())+
@@ -542,6 +428,9 @@ compare_field +lang_plot + plot_layout(widths = c(.8,.2))
 
 ggsave("results/first_submission/fig2.png",bg = "white", 
        width = 12, height = 8)
+
+ggsave("results/first_submission/Figure2.tiff",bg="white", 
+       width = 12, height = 8,dpi = 800)
 
 
 #####maps#####
@@ -648,6 +537,7 @@ map %>%
                                "#EEE9E9")
   )+
   theme_void() +
+  theme(text = element_text(size = min_text_size))+
   labs(title = "",
        fill = "% Gain or loss\n in participation",
        y = "", x = "") +
@@ -655,11 +545,15 @@ map %>%
   scale_x_continuous(expand = c(0, 0)) +
   scale_y_continuous(expand = c(0, 0)) +
   theme(legend.position = "bottom")+
-  guides(fill = guide_legend(nrow = 1, keywidth = 4, keyheight = .7, label.position = "bottom"))
-#theme(legend.key.width = unit(2, "cm"))
+  guides(fill = guide_legend(nrow = 1, keywidth = 5, 
+                             keyheight = .7, label.position = "bottom"))
+
 
 ggsave("results/first_submission/fig3.png",bg = "white", 
        width = 12, height = 8)
+
+ggsave("results/first_submission/Figure3.tiff",bg="white", 
+       width = 12, height = 8,dpi = 800)
 
 ####for reference, only ojs and only openalex
 
@@ -684,7 +578,7 @@ map %>%
     legend.key.width = unit(2.5, "cm") 
   )
 
-ggsave("results/first_submission/sup2.png",bg = "white", 
+ggsave("results/first_submission/sup4.png",bg = "white", 
        width = 12, height = 8)
 
 
@@ -709,7 +603,7 @@ map %>%
     legend.key.width = unit(2.5, "cm") 
   )
 
-ggsave("results/first_submission/sup1.png",bg = "white", 
+ggsave("results/first_submission/sup2.png",bg = "white", 
        width = 12, height = 8)
 
 #topic space-----------------####
@@ -756,8 +650,10 @@ disc_plot <- topic_info %>%
   ))+
   geom_point(alpha = .5)+
   scale_color_manual(values = RColorBrewer::brewer.pal(name = "Spectral", 
-                                                       n = 10)[c(7,8,9,2,3,5)])+
+                                                       n = 10)[c(7,8,3,9,2,5)],
+                     labels = function(x) str_wrap(x,12))+
   theme_void()+
+  theme(text = element_text(size = min_text_size))+
   theme(panel.grid.minor = element_blank())+
   theme(panel.grid.major = element_blank())+
   theme(axis.text.y = element_blank(),
@@ -772,7 +668,7 @@ disc_plot <- topic_info %>%
          color =guide_legend(override.aes = list(size = 5)))+
   theme(legend.position = "top")+
   theme(
-    plot.title = element_text(margin = margin(b = -10, r = -5)) 
+    plot.title = element_text(margin = margin(b = -6, r = -5)) 
   )
 
 disc_plot
@@ -803,6 +699,7 @@ lang_plot <- language_topic %>%
                       begin = .2,end=.9,
                       labels = function(x) paste0(x*100,"%"))+
   theme_void()+
+  theme(text = element_text(size = min_text_size))+
   theme(panel.grid.minor = element_blank())+
   theme(panel.grid.major = element_blank())+
   theme(axis.text.y = element_blank(),
@@ -818,6 +715,9 @@ lang_plot <- language_topic %>%
   theme(legend.position = "top")+
   theme(
     plot.title = element_text(margin = margin(b = -10, r = -5)) 
+  )+
+  theme(
+    legend.key.width = unit(1, "cm") 
   )
 
 
@@ -936,27 +836,16 @@ interesting <- c(
     pull(topic)
 ) %>% unique()
 
-#excess ukraine
-interesting <- interesting[!interesting %in%c(202,352,461,556,630,1665,1502,
-                                              #and non-inf
-                                              1191,233,940,1048,2602,2611,90,986,1268)]
-
-#add examples in empty area
-interesting <- c(interesting,840,1949,1756,2256,382,518,2061)
-
-#add examples of our divides
-interesting <- c(interesting,
-                 2115,798, #high-high social sciences
-                 2318,487,599,1893, #low-high social sciences
-                 1256,1221, #ojs life sciences
-                 2518,2654, #mid-mid medicine
-                 2491,2667,#ojs medicine
-                 1967 #OJS physical
+#add examples manually
+interesting <- c(interesting,840,1949,1756,2256,382,518,2061,603,2693,2455,2115,798,  2318,487,599,1893, 1256,1221,  2518,2654, 2667,  1967 ,
+                 1096,390,631,  320,504,1702,540,1491,205,1589,869,95,827,2407,1434,2678
 )
+#remove
+interesting <- interesting[!interesting %in%c(202,352,461,556,630,1665,
+                                              1502,1191,233,940,1048,2602,2611,1096,90,986,1268,1648,  1282,2,2261,219,1936,1015,1222,2491,1193,475,1865,875,799,333,1157,1144,927,1581,1283,874,66,1136,1924,195,69,1767,631,540,2118,2477
+)]
 
-# df_bi %>%
-#   count(ojs_bin, north_bin)
-
+interesting <- unique(interesting)
 
 bi_palette <- c(
   "1-1" = "#e8e8e8",
@@ -979,7 +868,7 @@ p_scatter <- ggplot(df_bi, aes(x = x, y = y, size = count)) +
   geom_point(aes(color = bi_class),alpha = .7) +
   scale_color_manual(values = bi_palette, guide = "none") +
   geom_text_repel(data = subset(df_bi,topic %in%interesting),
-                  aes(x = x, y = y,label = str_wrap(label,15)
+                  aes(x = x, y = y,label = str_wrap(label_update,15)
                   ),
                   size = 3, fontface = 'bold', color = "black",alpha = 1,
                   segment.alpha = 1,
@@ -993,6 +882,7 @@ p_scatter <- ggplot(df_bi, aes(x = x, y = y, size = count)) +
                   seed = 555
   )+
   theme_void() +
+  theme(text = element_text(size = min_text_size))+
   scale_size_continuous(range = c(3,10), guide = "none")+
   labs(x = "", y = "", fill = "Bivariate class"
        ,title = "A"
@@ -1038,17 +928,19 @@ p_legend <- ggplot(legend_df, aes(x = p_north_bin,
   coord_equal() +
   labs(x = "% Global North", y = "% OJS") +
   theme_minimal(base_size = 11) +
+  theme(text = element_text(size = min_text_size))+
   theme(
     panel.grid = element_blank(),
     axis.ticks = element_blank()
   )
 
+
 biv <- (p_scatter +
           inset_element(
             p_legend,
-            left = .50,
+            left = .6,
             bottom = .85,
-            right = .93,
+            right = 1.1,
             top = 1.08
           )) 
 
@@ -1060,6 +952,9 @@ biv + context + plot_layout(widths = c(.7, .3))
 
 ggsave("results/first_submission/fig4.png",bg = "white", 
        width = 15, height = 10)
+
+ggsave("results/first_submission/Figure4.tiff",bg="white", 
+       width = 15, height = 10,dpi = 800)
 
 
 ###supplementary topic space#####
@@ -1120,22 +1015,251 @@ global_north <- topic_info %>%
   theme(legend.position = "top")
 
 
-# disc_plot <- disc_plot+
-#   theme(
-#   plot.title = element_text(margin = margin(b = 0, r = 0)) 
-# )
-# 
-# lang_plot <- lang_plot+
-#   theme(
-#     plot.title = element_text(margin = margin(b = 0, r = 0)) 
-#   )
-# 
-# (ind_plot + disc_plot) / (lang_plot + global_north)
-# 
-# ggsave("results/first_submission/sup3.png",bg = "white", 
-#        width = 10, height = 10)
-
 ind_plot + global_north
 
-ggsave("results/first_submission/sup3.png",bg = "white",
+ggsave("results/first_submission/sup5.png",bg = "white",
        width = 12, height = 6)
+
+###merging - topic contribution#####
+
+labeled_topic_info <- read_csv("job_outputs/merged_model_0.99/labeled_topic_info.csv")
+folder_path <- "job_outputs/partitions"
+file_list <- list.files(folder_path, pattern = "\\.csv$", full.names = TRUE)
+file_list <- file_list[
+  order(as.integer(sub(".*topic_info_([0-9]+)\\.csv$", "\\1", file_list)))
+]
+
+partition_info <- list()
+
+for (i in seq(length(file_list))) {
+  partition_info[[i]] <- read_csv(file_list[i]) %>% 
+    mutate(model = i)
+}
+
+
+labeled_topic_info_contrib <- labeled_topic_info %>% 
+  mutate(contrib = 0)
+
+
+for (i in seq(length(file_list))) {
+  
+  print(i)
+  
+  max <- partition_info[[i]] %>% 
+    slice_max(order_by = Topic, n = 1) %>% 
+    pull(Representation)
+  
+  print(max)
+  
+  labeled_topic_info_contrib <- labeled_topic_info_contrib %>% 
+    mutate(contrib = ifelse(Representation == max & contrib == 0, i, contrib))
+  
+  max2 <- partition_info[[i]] %>% 
+    slice_max(order_by = Topic, n = 2) %>% 
+    slice_min(order_by = Topic, n = 1) %>% 
+    pull(Representation)
+  
+  print(max)
+  
+  labeled_topic_info_contrib <- labeled_topic_info_contrib %>% 
+    mutate(contrib = ifelse(Representation == max2 & contrib == 0, i, contrib))
+  
+}
+
+labeled_topic_info_contrib <- labeled_topic_info_contrib %>%
+  mutate(contrib = na_if(contrib, 0L)) %>%
+  tidyr::fill(contrib, .direction = "up") %>%
+  tidyr::fill(contrib, .direction = "down")
+
+med <- labeled_topic_info_contrib %>% 
+  group_by(contrib) %>% 
+  summarise(n= n()) %>% 
+  summarise(med = median(n)) %>% 
+  pull(med)
+
+
+labeled_topic_info_contrib %>% 
+  group_by(contrib) %>% 
+  summarise(n= n()) %>% 
+  mutate(contrib_label = as.character(contrib)) %>% 
+  mutate(type = ifelse(contrib <=4, "stratified","ordered")) %>% 
+  ggplot(aes(x = reorder(contrib_label,contrib), y = n
+             ,fill = type
+  ))+
+  geom_col()+
+  geom_hline(yintercept = med)+
+  annotate("text", y = med, x = 19, label = paste("Median contribution:\n", round(med, 2), "topics"),
+           color = "black",
+           size = 3,
+           hjust = -0.05, 
+           vjust = -1)+
+  coord_flip()+
+  theme_minimal()+
+  scale_fill_brewer(palette = "Accent")+
+  theme(legend.position = "top")+
+  labs(x = "sub-model",
+       y = "Topics contributed"
+       ,fill = "Partition type")
+
+
+ggsave("results/first_submission/sup1.png",bg="white", 
+       width = 8, height = 8)
+
+##openalex journals##########
+
+openalex_journals <- bind_rows(
+  read_csv("data/journal_description_opeanlex/oa_journals_p1.csv"),
+  read_csv("data/journal_description_opeanlex/oa_journals_p2.csv"),
+  read_csv("data/journal_description_opeanlex/oa_journals_p3.csv")
+)
+
+n_journals_time <- openalex_journals %>% 
+  group_by(publication_year) %>% 
+  summarise(n = n_distinct(source_id)) %>% 
+  filter(publication_year < 2025) %>% 
+  ggplot(aes(x = publication_year, y = n))+
+  geom_line()+
+  theme_minimal()+
+  labs(x = "Publication year",
+       y = "n Journals"
+       ,title = "A"
+  )
+
+evol_median_mean <- openalex_journals %>% 
+  group_by(source_id,publication_year) %>% 
+  summarise(n = n_distinct(work_id)) %>% 
+  group_by(publication_year) %>% 
+  summarise("Mean" = mean(n),
+            "Median" = median(n)) %>% 
+  ungroup() %>% 
+  pivot_longer(cols = c("Mean","Median"), names_to = "ind", values_to = "value") 
+
+evol_size <- evol_median_mean%>% 
+  filter(publication_year < 2025) %>% 
+  ggplot(aes(x = publication_year, y = value,
+             group = ind, color = ind,fill = ind))+
+  geom_point()+
+  geom_smooth(size = .2)+
+  theme_minimal()+
+  theme(legend.position = c(.8,.5))+
+  scale_color_brewer(palette = "Accent")+
+  scale_fill_brewer(palette = "Accent")+
+  labs(color = "", fill="",
+       x = "Publication year",
+       y = "Mean / Median number of articles"
+       ,title = "B"
+  )
+
+
+main_disc_journal <- openalex_journals %>% 
+  filter(publication_year < 2025) %>% 
+  group_by(source_id,domain) %>% 
+  summarise(n = n_distinct(work_id)) %>% 
+  ungroup() %>% 
+  filter(domain !=  "No data") %>% 
+  group_by(source_id) %>% 
+  mutate(p = n/sum(n)) %>% 
+  group_by(source_id) %>% 
+  slice_max(order_by = p, n = 1) %>% 
+  ungroup() %>% 
+  mutate(main = ifelse(p>=.5,domain,"Multidisciplinary")) %>% 
+  select(main,source_id) %>% 
+  unique()
+
+
+dom_dist <-  openalex_journals %>% 
+  filter(publication_year < 2025) %>%
+  inner_join(main_disc_journal, by = "source_id") %>% 
+  group_by(source_id,main) %>% 
+  summarise(n = n_distinct(work_id))  
+
+boxplot_discipline <- dom_dist %>% 
+  ggplot(aes(y = log(n), x = main, fill = main))+
+  geom_boxplot()+
+  scale_fill_brewer(palette = "Oranges")+
+  theme_minimal()+
+  coord_flip()+
+  theme(legend.position = "none")+
+  scale_y_continuous(labels = function(x) paste0(round(exp(x),1)))+
+  labs(color = "", fill="",
+       x = "Domain",
+       y = "n Articles (log scale)"
+       ,title = "C"
+  )
+
+
+
+top <- n_journals_time +evol_size +boxplot_discipline
+
+
+top_countries <- openalex_journals %>% 
+  filter(country_code!="NULL") %>% 
+  group_by(country_code) %>% 
+  summarise(n = n_distinct(source_id)) %>% 
+  ungroup() %>% 
+  slice_max(n = 10, order_by = n) %>% 
+  arrange(-n) %>% 
+  mutate(name = countrycode(country_code, 'iso2c', 'country.name'))
+
+order_countries <- top_countries %>%  pull(name)
+
+top_countries <- top_countries %>%   pull(country_code)
+
+country_freq <- openalex_journals %>% 
+  filter(publication_year < 2025) %>% 
+  mutate(country_consolidated = ifelse(country_code%in%top_countries,
+                                       countrycode(country_code, 'iso2c', 'country.name'),
+                                       "Other")) %>% 
+  group_by(country_consolidated) %>% 
+  summarise(n = n_distinct(source_id)) %>% 
+  mutate(country_consolidated = factor(country_consolidated,
+                                       levels = rev(c(order_countries,"Other"))
+  )) %>% 
+  mutate(p = n/sum(n))
+
+country_freq_plot <- country_freq%>% 
+  ggplot(aes(x = country_consolidated, y = n))+
+  geom_col(fill = "#FFD700",alpha = .7)+
+  geom_text(aes(label = paste0(round(p*100,1), "%")
+                #,hjust = -1
+                ,hjust = ifelse(country_consolidated %in% c("Other"), 1.5,-.5)
+  ),
+  size =3)+
+  theme_minimal()+
+  coord_flip() +
+  labs(y = "n Journals",x = "Country"
+       ,title = "D"
+  )
+
+
+n_country <- openalex_journals %>% 
+  filter(publication_year < 2025) %>% 
+  mutate(country_consolidated = ifelse(country_code%in%top_countries,
+                                       countrycode(country_code, 'iso2c', 'country.name'),
+                                       "Other")) %>% 
+  group_by(source_id,country_consolidated) %>% 
+  summarise(n = n_distinct(work_id))
+
+
+
+country_boxplot <- n_country %>% 
+  mutate(country_consolidated = factor(country_consolidated,
+                                       levels = rev(c(order_countries,"Other"))
+  )) %>% 
+  ggplot(aes(x = log(n), y = country_consolidated))+
+  geom_boxplot(fill = "#FFD700",alpha = .7)+
+  theme_minimal()+
+  scale_x_continuous(labels = function(x) paste0(round(exp(x),1)))+
+  labs(color = "", fill="",
+       y = "Country",
+       x = "n Articles (log scale)"
+       ,title = "E"
+  )
+
+
+bottom <- country_freq_plot + country_boxplot
+
+top/bottom 
+
+ggsave("results/first_submission/sup3.png",bg = "white", 
+       width = 12, height = 8)
