@@ -1,6 +1,7 @@
-## Invisible science
+## The contribution of open publishing infrastructures to the scholarly record: Open Journal Systems as a case study
 
-This is the repository for the article "Invisible science".
+
+This is the repository for the article "The contribution of open publishing infrastructures to the scholarly record: Open Journal Systems as a case study".
 
 <br>
 
